@@ -1,0 +1,293 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+    function isVerifiedOwner(ownerId) {
+      return isVerified() && request.auth.uid == ownerId;
+    }
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1000000000000;
+    }
+    function isNonNegInt(val) {
+      return val is int && val >= 0 && val <= 10000000;
+    }
+    function isBoundedInt(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    // Validation blueprint: StoreProfile
+    function isValidStoreProfile(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'storeName', 'phone', 'address', 'seeded', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'storeName', 'phone', 'address', 'seeded', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId == ownerId
+      && isBoundedString(data.storeName, 1, 120)
+      && isBoundedString(data.phone, 0, 30)
+      && isBoundedString(data.address, 0, 240)
+      && data.seeded is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Product
+    function isValidProduct(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'code', 'name', 'category', 'size', 'color',
+        'costPrice', 'salePrice', 'stock', 'lowStockThreshold',
+        'imageUrl', 'active', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'code', 'name', 'category', 'size', 'color',
+        'costPrice', 'salePrice', 'stock', 'lowStockThreshold',
+        'imageUrl', 'active', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId == ownerId
+      && isBoundedString(data.code, 1, 32)
+      && data.code.matches('^[A-Z0-9_\\-]+$')
+      && isBoundedString(data.name, 1, 140)
+      && isBoundedString(data.category, 1, 60)
+      && isBoundedString(data.size, 0, 40)
+      && isBoundedString(data.color, 0, 40)
+      && isNonNegNumber(data.costPrice)
+      && isNonNegNumber(data.salePrice)
+      && isNonNegInt(data.stock)
+      && isNonNegInt(data.lowStockThreshold)
+      && isBoundedString(data.imageUrl, 0, 500)
+      && data.active is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Customer (PII strictly scoped to owner)
+    function isValidCustomer(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'code', 'name', 'phone', 'email', 'note',
+        'totalSpent', 'orderCount', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'code', 'name', 'phone', 'email', 'note',
+        'totalSpent', 'orderCount', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId == ownerId
+      && isBoundedString(data.code, 1, 32)
+      && data.code.matches('^[A-Z0-9_\\-]+$')
+      && isBoundedString(data.name, 1, 120)
+      && isBoundedString(data.phone, 0, 30)
+      && isBoundedString(data.email, 0, 120)
+      && isBoundedString(data.note, 0, 300)
+      && isNonNegNumber(data.totalSpent)
+      && isNonNegInt(data.orderCount)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Order (Invoice)
+    function isValidOrder(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+        'items', 'itemCount', 'subtotal', 'discountType', 'discountValue',
+        'discountAmount', 'totalAmount', 'totalCost', 'profit',
+        'paymentMethod', 'cashReceived', 'changeAmount', 'status', 'note',
+        'orderDate', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+        'items', 'itemCount', 'subtotal', 'discountType', 'discountValue',
+        'discountAmount', 'totalAmount', 'totalCost', 'profit',
+        'paymentMethod', 'cashReceived', 'changeAmount', 'status', 'note',
+        'orderDate', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId == ownerId
+      && isBoundedString(data.orderNumber, 1, 40)
+      && data.orderNumber.matches('^[A-Z0-9_\\-]+$')
+      && isBoundedString(data.customerId, 0, 128)
+      && isBoundedString(data.customerName, 1, 120)
+      && isBoundedString(data.customerPhone, 0, 30)
+      && data.items is list
+      && data.items.size() >= 1
+      && data.items.size() <= 50
+      && data.items[0] is map
+      && isBoundedInt(data.itemCount, 1, 100000)
+      && isNonNegNumber(data.subtotal)
+      && (data.discountType == 'amount' || data.discountType == 'percent')
+      && isNonNegNumber(data.discountValue)
+      && isNonNegNumber(data.discountAmount)
+      && isNonNegNumber(data.totalAmount)
+      && isNonNegNumber(data.totalCost)
+      && (data.profit is int || data.profit is float)
+      && data.profit >= -1000000000000 && data.profit <= 1000000000000
+      && (data.paymentMethod == 'cash' || data.paymentMethod == 'transfer' || data.paymentMethod == 'card')
+      && isNonNegNumber(data.cashReceived)
+      && isNonNegNumber(data.changeAmount)
+      && (data.status == 'completed' || data.status == 'cancelled')
+      && isBoundedString(data.note, 0, 300)
+      && isBoundedString(data.orderDate, 10, 10)
+      && data.orderDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: StockMovement (immutable audit log)
+    function isValidStockMovement(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'productId', 'productCode', 'productName', 'type',
+        'quantityDelta', 'stockBefore', 'stockAfter', 'reason', 'orderId', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'ownerId', 'productId', 'productCode', 'productName', 'type',
+        'quantityDelta', 'stockBefore', 'stockAfter', 'reason', 'orderId', 'createdAt'
+      ])
+      && data.ownerId == ownerId
+      && isValidId(data.productId)
+      && isBoundedString(data.productCode, 1, 32)
+      && isBoundedString(data.productName, 1, 140)
+      && (data.type == 'sale' || data.type == 'restock' || data.type == 'adjust' || data.type == 'return')
+      && isBoundedInt(data.quantityDelta, -1000000, 1000000)
+      && isNonNegInt(data.stockBefore)
+      && isNonNegInt(data.stockAfter)
+      && isBoundedString(data.reason, 0, 240)
+      && isBoundedString(data.orderId, 0, 128)
+      && data.createdAt is timestamp;
+    }
+
+    match /stores/{ownerId} {
+      allow get: if isValidId(ownerId) && isOwner(ownerId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(ownerId)
+        && isValidId(ownerId)
+        && isValidStoreProfile(incoming(), ownerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(ownerId)
+        && isValidId(ownerId)
+        && isValidStoreProfile(incoming(), ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'phone', 'address', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      match /products/{productId} {
+        allow get: if isValidId(ownerId) && isValidId(productId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), ownerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'name', 'category', 'size', 'color',
+              'costPrice', 'salePrice', 'stock', 'lowStockThreshold',
+              'imageUrl', 'active', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(ownerId) && isValidId(ownerId) && isValidId(productId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isValidId(ownerId) && isValidId(customerId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(customerId)
+          && isValidCustomer(incoming(), ownerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(customerId)
+          && isValidCustomer(incoming(), ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'name', 'phone', 'email', 'note', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalSpent', 'orderCount', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(ownerId) && isValidId(ownerId) && isValidId(customerId);
+      }
+
+      match /orders/{orderId} {
+        allow get: if isValidId(ownerId) && isValidId(orderId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(orderId)
+          && isValidOrder(incoming(), ownerId)
+          && incoming().status == 'completed'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(orderId)
+          && isValidOrder(incoming(), ownerId)
+          && existing().status == 'completed'
+          && incoming().ownerId == existing().ownerId
+          && incoming().orderNumber == existing().orderNumber
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']))
+            || incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /stockMovements/{movementId} {
+        allow get: if isValidId(ownerId) && isValidId(movementId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(movementId)
+          && isValidStockMovement(incoming(), ownerId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/stores/$(ownerId)/products/$(incoming().productId));
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

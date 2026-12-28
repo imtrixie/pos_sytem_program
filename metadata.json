@@ -1,0 +1,6 @@
+{
+  "name": "Trixie POS",
+  "description": "Hệ thống quản lý bán hàng POS, sản phẩm, tồn kho và thống kê doanh thu cho cửa hàng thời trang.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
