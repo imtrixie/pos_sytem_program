@@ -1,39 +1,46 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Trixie POS
 
-# Run and deploy your AI Studio app
+Ứng dụng quản lý bán hàng tại quầy (Point of Sale), gồm giao diện web React và chương trình POS dòng lệnh Python ban đầu.
 
-This contains everything you need to run your app locally.
+## Tính năng
 
-View your app in AI Studio: https://ai.studio/apps/8950f5b8-7355-460c-803a-6f4a8dbc32b0
+- Bán hàng tại quầy: giỏ hàng, chiết khấu, thanh toán và hóa đơn.
+- Quản lý sản phẩm, khách hàng và tồn kho; tự cập nhật tồn sau khi bán.
+- Thống kê doanh thu và phân tích ML: phân cụm khách hàng, dự báo tồn kho.
+- Tài khoản cửa hàng nội bộ.
 
-## Run Locally
+## Chạy ứng dụng web
 
-**Prerequisites:**  Node.js
+**Yêu cầu:** Node.js 20.19+ hoặc 22.12+.
 
+```bash
+npm install --legacy-peer-deps
+npm run dev
+```
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Mở địa chỉ được Vite hiển thị (mặc định `http://localhost:3000`). Để tạo bản production và chạy thử bản build:
 
-# POS System
+```bash
+npm run build
+npm run preview
+```
 
-Repository includes the original command-line Python POS and a React/Vite POS web application.
+Nếu TypeScript cần được kiểm tra riêng:
 
-## React web app
+```bash
+npm run lint
+```
 
-**Requirements:** Node.js 20.19+ or 22.12+.
+> Dùng `--legacy-peer-deps` khi cài dependencies để xử lý ràng buộc peer dependency giữa phiên bản Vite và esbuild hiện được khai báo trong dự án.
 
-1. Install dependencies with `npm install --legacy-peer-deps` (Vite currently has a peer dependency constraint with the pinned esbuild version).
-2. Copy `.env.example` to `.env.local` and configure any required secrets for your environment.
-3. Start the development server with `npm run dev`.
-4. Create a production build with `npm run build`.
+## Lưu trữ dữ liệu
 
-The app uses Firebase configuration in `firebase-applet-config.json`. Review Firestore rules and Firebase project settings before deploying to production.
+Tài khoản và dữ liệu cửa hàng hiện được lưu cục bộ trong trình duyệt bằng `localStorage`; dữ liệu không tự đồng bộ giữa các trình duyệt hoặc thiết bị. Đây là bản chạy thử, không nên dùng để lưu dữ liệu kinh doanh nhạy cảm nếu chưa triển khai backend và cơ chế sao lưu phù hợp.
 
-## Original Python program
+## Chương trình Python ban đầu
 
-`pos_sytem.py` is the original command-line POS system for products, customers, and order totals. Run it with Python 3.
+Tệp `pos_sytem.py` là phiên bản POS chạy trên dòng lệnh, hỗ trợ quản lý sản phẩm, khách hàng và tính tổng đơn hàng. Chạy bằng Python 3:
+
+```bash
+python3 pos_sytem.py
+```
